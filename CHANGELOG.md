@@ -39,6 +39,10 @@ releases them: the release workflow titles that section with the version, sets i
   `scr_globalmapPaperUpdateArray` threw. The tiles are now kept until the client's paper map exists
   (`scr_globalmapPaperExists`), then charted; a failure there is logged instead of dropping the packet.
 
+- **Fixed: a chest another player had unlocked and opened was still locked for you**, and had to be picked again. A
+  container another player opens or closes where you are, or that the place's owner sends as opened, now has its lock
+  (`is_lock`) cleared in your game too, as building entrances already were.
+
 ## 0.6.0
 
 - **Fixed: the game could still stop at a trader's stall** ("Variable Index [1] out of range [0]", in
