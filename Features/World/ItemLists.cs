@@ -34,14 +34,23 @@ internal static class ItemLists
     // crashed entering it - "Data structure with index does not exist" in o_roomEntityLoader.)
     private static readonly JsonSerializerOptions ForGame = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>Hooks the game's loading of a container's items, to take out any that isn't one of ours.</summary>
+    /// <summary>Hooks the game's loading of a container's items, to take out any that isn't one of ours - and a campfire's
+    /// look at its items (its alarm 3: a pot among them?), which reads each one before any window loads them (#82).</summary>
     public static void GuardLoading(ModContext context)
-        => Scripts.scr_loadContainerContent.Before(context, call =>
+    {
+        Scripts.scr_loadContainerContent.Before(context, call =>
         {
             if (call.Args.Length > 0)
                 CleanList(call.Args[0]);
             return false;
         });
+        context.OnCode("gml_Object_o_campfire01_Alarm_3", before: (fire, _) =>
+        {
+            if (!fire.IsNone && fire.Exists)
+                CleanList(fire.Get("loot_list"));
+            return false;
+        });
+    }
 
     /// <summary>A container's or corpse's live list of items (its loot_list...) with what isn't one of this game's items
     /// taken out; how many were.</summary>
@@ -143,6 +152,43 @@ internal static class ItemLists
         else if (node is JsonArray array)
             foreach (JsonNode? item in array)
                 Visit(item, portable);
+    }
+
+    /// <summary>A state another game sent in portable form (<see cref="Portable"/>), made ready to take into ours, which
+    /// we have as <paramref name="mine"/> (our own JSON of it, numbers and all): each container's items made again as
+    /// lists of this game's - unless they're the same items it already has where we have it, whose own lists are kept
+    /// (taken again and again, a caravan's camp would make every container's items anew each time, never freed). And
+    /// what's null in it left out: the game reads JSON's null as a pointer, which can't be put in a map of ours - a unit's
+    /// saved callerId (undefined, written as null) stopped every caravan update at each unit in its camp (#73).</summary>
+    public static string LocalAgainst(string json, string mine)
+    {
+        if (JsonNode.Parse(json) is not { } root)
+            return json;
+        JsonNode? ours = null;
+        try { ours = JsonNode.Parse(mine); }
+        catch (JsonException) { }
+        VisitAgainst(root, ours);
+        return root.ToJsonString(ForGame);
+    }
+
+    private static void VisitAgainst(JsonNode? node, JsonNode? ours)
+    {
+        if (node is JsonObject map)
+        {
+            foreach (var (key, value) in map.ToList())
+            {
+                JsonNode? mine = ours is JsonObject o && o.TryGetPropertyValue(key, out var m) ? m : null;
+                if (value is null)
+                    map.Remove(key);
+                else if (Keys.Contains(key) && value is JsonArray items)
+                    map[key] = mine is JsonArray ids && JsonNode.DeepEquals(ToPortable(ids), items) ? ids.DeepClone() : ToLocal(items);
+                else
+                    VisitAgainst(value, mine);
+            }
+        }
+        else if (node is JsonArray array)
+            for (int i = 0; i < array.Count; i++)
+                VisitAgainst(array[i], ours is JsonArray a && i < a.Count ? a[i] : null);
     }
 
     private static JsonArray ToPortable(JsonArray ids)

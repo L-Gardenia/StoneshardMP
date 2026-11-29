@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text.Json.Nodes;
 using StoneForge;
+using StoneshardMP.Features.World;
 using StoneshardMP.Net;
 using StoneshardMP.Net.Packets;
 
@@ -126,7 +127,9 @@ public sealed class CaravanSync
         if (stash && !host && _stashHolder >= 0 && !_inStash)
             return;
         last = json;
-        _session.Send(new CaravanDataPacket(stash, JoinCompression.Compress(json)), host ? Session.Everyone : 0);
+        // (The camp's containers' items as their contents, not our numbers for them: ItemLists.)
+        string sent = stash ? json : ItemLists.Portable(json);
+        _session.Send(new CaravanDataPacket(stash, JoinCompression.Compress(sent)), host ? Session.Everyone : 0);
     }
 
     // The storage's four tabs, as one JSON array.
@@ -167,7 +170,9 @@ public sealed class CaravanSync
         }
         else
         {
-            if (Caravan() is not { } caravan || DsMap.FromJson(json) is not { } given)
+            // (The camp's containers' items made ours - another game's numbers for them are nothing here, or another list:
+            // a campfire's pot read one and the game crashed entering the camp, #82 - and what's null left out.)
+            if (Caravan() is not { } caravan || DsMap.FromJson(ItemLists.LocalAgainst(json, caravan.ToJson())) is not { } given)
                 return;
             try { Merge(caravan, given, "caravanDataMap"); }
             finally { given.Destroy(); }
