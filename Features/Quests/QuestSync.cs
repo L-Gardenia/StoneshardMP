@@ -21,6 +21,9 @@ using StoneshardMP.Net;
 [assembly: HookScript(nameof(Scripts.scr_globaltile_reputation_log))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_reset))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_set))]
+// A world-map tile's rumour taken off (its place found), and a place being found (a rumour left on it from before taken off).
+[assembly: HookScript(nameof(Scripts.scr_globalmapRumorDelete))]
+[assembly: HookScript(nameof(Scripts.scr_glmap_openLocation))]
 [assembly: HookScript(nameof(Scripts.scr_globaltile_location_replace))]
 [assembly: HookScript(nameof(Scripts.scr_npc_lines_verren_caravan_hiring_choose_darrel_location))]
 [assembly: HookScript(nameof(Scripts.scr_dialogue_complete))]
@@ -75,7 +78,8 @@ public sealed class QuestSync
         "guinnelQuestValue", "boarIsCaptured", "boarHeadReturned", "caravanRemains", "vault_is_open", "secretFinded",
         "isRunicComplete", "runicKnowledge", "RunicStonesIndex", "blacktablet_spawn_wave", "blacktablet_spawn_wave_turn",
         "blacktablet_zombies_spawned", "blacktablet_ritual_structure_cleanup", "isHunterLocated", "hunterPresetName",
-        "hunterNPCTimestamp", "hunterDays", "quest_turn_counter", "RumorTitleKey", "RumorMarkKey", "Breakfast_Available",
+        "hunterNPCTimestamp", "hunterDays", "quest_turn_counter", "RumorKey", "RumorTitleKey", "RumorDescriptionKey",
+        "RumorMarkKey", "Breakfast_Available",
     };
     // A character's value the story gives everyone: where Verren says Darrel is (picked at random, kept in the asking
     // character's data - the tavern's owner spawns him by its own character's).
@@ -183,6 +187,25 @@ public sealed class QuestSync
             if (sent[3].IsUndefined)
                 sent[3] = here.Y;
             return sent;
+        });
+        // A place found takes its rumour off the world map (scr_glmap_openLocation): in the finder's game alone, the others
+        // kept it - and a tile with a rumour is marked as the rumour has it, a "special location", whatever's been found
+        // there, its name on approach too (#62). Taken off everywhere now. And a place found already (another player
+        // found it: its isOpen is shared) is passed over by the game's own finding, rumour and all - so the rumour still
+        // on it from before this is taken off as anyone comes onto it.
+        Share(Scripts.scr_globalmapRumorDelete, args => args.Length >= 2 && args[0].Kind == GmKind.Real && args[1].Kind == GmKind.Real
+            ? new[] { args[0], args[1] } : null);
+        Scripts.scr_glmap_openLocation.Before(context, call =>
+        {
+            if (_applying)
+                return false;
+            GmValue x = call.Args.Length > 0 && !call.Args[0].IsUndefined ? call.Args[0] : Game.Global["playerGridX"];
+            GmValue y = call.Args.Length > 1 && !call.Args[1].IsUndefined ? call.Args[1] : Game.Global["playerGridY"];
+            if (x.Kind == GmKind.Real && y.Kind == GmKind.Real
+                && Game.CallScript("scr_globaltile_get", default, "isOpen", x, y, false).AsBool
+                && Game.CallScript("scr_globalmapRumorExists", default, x, y).AsBool)
+                Game.CallScript("scr_globalmapRumorDelete", default, x, y);
+            return false;
         });
         // A place's marker on the world map replaced (a quest's camp appearing: Leif's).
         Share(Scripts.scr_globaltile_location_replace, args => args.Length >= 6 ? args : null);

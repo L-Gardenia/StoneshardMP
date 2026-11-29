@@ -5,6 +5,11 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: places another player found stayed a "special location" on your map** (#62), with that as their name
+  when you came near. Finding a place takes its rumour off the map, but only in the finder's game, and a tile with a
+  rumour is always shown as the rumour. Rumours are now taken off, and put on, for everyone, and one left on a place
+  already found is taken off when anyone comes onto it.
+
 - **Less work every frame for each other player** (#38). Each other player's character re-did all of its setup every
   frame - taking itself out of the turn order (a walk through every unit there), its cell, its fixed values, its
   resistances, its light - a few milliseconds per player, all session. That's now done twice a second, and its cell
