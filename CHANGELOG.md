@@ -5,6 +5,10 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Fixed: the caravan's chickens, horses and dummies could vanish, and the coop stop laying** (#75). A player who
+  had only followed the host into the camp sent the camp back as their game saved it - without the units the host's
+  game runs - and the host took it. They now send the host's camp back instead.
+
 - **Fixed: the game could crash entering the caravan camp, and a campfire's pot and its contents could vanish**
   ("Data structure with index does not exist", in `o_campfire01`, #82). The camp's containers were sent between games
   with the sender's own numbers for their items, which mean nothing in another game. They're now sent as the items
