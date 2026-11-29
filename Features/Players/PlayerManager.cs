@@ -30,6 +30,9 @@ public sealed class PlayerManager
         // The light on their stand-in (an on-unit light effect), and which light it is (PlayerLight).
         public Instance LightEffect;
         public PlayerLight Light;
+        // (Its stand-in's frames since what rarely changes was last put on it, and which stand-in it was - see Step.)
+        public int Steps;
+        public Instance Settled;
     }
 
     // (A player's object goes when nothing's been heard of where they are for this long.)
@@ -44,6 +47,10 @@ public sealed class PlayerManager
     // Its displayed percentage is still exact: the inspection UI works from current / maximum.
     private const double ProxyVitalMaximum = 1000000000;
     private const int MirrorSlot = 99;
+    // (What rarely changes on a player's stand-in - its turns, its fixed values, resistances, light - put right this often,
+    // and for a new stand-in (their health and energy follow each state): every frame, for each player, it cost several milliseconds - their turns alone walked
+    // every unit's place in the turn list - all session long, #38.)
+    private const int SettleEvery = 30;
     private const int White = 0xFFFFFF, Black = 0, Aqua = 0xFFFF00;
 
     private readonly ModContext _context;
@@ -124,6 +131,15 @@ public sealed class PlayerManager
         // (A client not yet in the host's world - making its character - is out of the game to everyone.)
         bool inGame = Gm.InGame && _inSharedWorld();
         PlayerState? mine = null;
+        // (Nobody to tell - hosting alone: our state isn't read every frame for no one, and our look and resistances go
+        // out at once when someone comes, #38.)
+        if (inGame && _session.Players.Count == 0 && _mirror == null)
+        {
+            _sentLook = _sentProfile = "";
+            _wasInGame = false;
+            Place(null);
+            return;
+        }
         if (inGame)
         {
             mine = OurPlayer.State();
@@ -148,8 +164,9 @@ public sealed class PlayerManager
             }
             if (mine != null && (entering || _frame % 2 == 0))
                 _session.Send(new StatePacket(mine), delivery: DeliveryMethod.Sequenced);
-            string profile = OurPlayer.Profile();
-            if (profile.Length > 0 && (_frame % 30 == 0 || profile != _sentProfile))
+            // (Read every half second - about thirty values: its equipment and effects change it, rarely.)
+            string profile = entering || _frame % 30 == 0 ? OurPlayer.Profile() : "";
+            if (profile.Length > 0)
             {
                 _sentProfile = profile;
                 _session.Send(new ProfilePacket(profile));
@@ -214,7 +231,15 @@ public sealed class PlayerManager
         if (ViewOf(self) is not { Player.State: { } state } view)
             return;
         long now = Environment.TickCount64;
-        if (!ReferenceEquals(state, view.Sampled))
+        bool fresh = !ReferenceEquals(state, view.Sampled);
+        Instance stand = self.Persist();
+        bool settle = ++view.Steps >= SettleEvery || !stand.Equals(view.Settled);
+        if (settle)
+        {
+            view.Steps = 0;
+            view.Settled = stand;
+        }
+        if (fresh)
         {
             view.Sampled = state;
             view.Samples.Add((view.Player.StateAt > 0 ? view.Player.StateAt : now, state.X, state.Y));
@@ -231,12 +256,26 @@ public sealed class PlayerManager
         // its own): our player, or an area unit, may be there for a moment - taking it would overwrite that unit in the
         // position grid, and the game crashes on it. It catches up once the cell's free. Snapped there, never walked: a
         // walking unit clears the cell it leaves as it starts, whoever's come onto it since (it's drawn from VisX / VisY).
-        if (Units.CanTake(self, state.Cell))
-            Units.Move(self, state.Cell, snap: true);
-        // Running the place, and one of our units is on the cell they're on: they were there first (their game moved
-        // them, then told us; our turn moved the unit there meanwhile) - it steps aside, and our next roster tells them.
-        else if (OwnsArea())
-            MakeWay(state.Cell);
+        // (Only when it isn't on their cell - or now and then, for a cell it couldn't take before.)
+        if (settle || Units.CellOf(self) != state.Cell)
+        {
+            if (Units.CanTake(self, state.Cell))
+                Units.Move(self, state.Cell, snap: true);
+            // Running the place, and one of our units is on the cell they're on: they were there first (their game moved
+            // them, then told us; our turn moved the unit there meanwhile) - it steps aside, and our next roster tells them.
+            else if (OwnsArea())
+                MakeWay(state.Cell);
+        }
+        self["depth"] = state.Depth;
+        if (fresh || settle)
+        {
+            self["max_hp"] = ProxyVitalMaximum;
+            self["HP"] = ProxyVital(state.Health, state.MaxHealth);
+            self["max_mp"] = ProxyVitalMaximum;
+            self["MP"] = ProxyVital(state.Energy, state.MaxEnergy);
+        }
+        if (!settle)
+            return;
         // No turns: it has no AI, and its player's game runs them (o_enemy's Create put it in our player's list of units
         // to run each turn; between turns only - never while the turn walks the list).
         Instance me = self.Persist();
@@ -251,10 +290,6 @@ public sealed class PlayerManager
         self["roomEntityIsSavable"] = false;
         self["can_drop_loot"] = false;
         self["is_full_destroy"] = false;
-        self["max_hp"] = ProxyVitalMaximum;
-        self["HP"] = ProxyVital(state.Health, state.MaxHealth);
-        self["max_mp"] = ProxyVitalMaximum;
-        self["MP"] = ProxyVital(state.Energy, state.MaxEnergy);
         ApplyProfile(self, view.Player.Profile);
         // The light they carry, lighting what's around them here as it does in their game.
         var wantedLight = view.Player.Party?.Light ?? default;
@@ -266,7 +301,6 @@ public sealed class PlayerManager
                 ? $"{view.Player.Name}'s light here: radius {wantedLight.Radius}, " + (view.LightEffect.Exists
                     ? (Instance.Of(view.LightEffect.Get("light")).Exists ? "lit" : "its light effect made, but no light in it") : "the light effect couldn't be made")
                 : $"{view.Player.Name}'s light here: none");
-        self["depth"] = state.Depth;
     }
 
     // A player's Draw Begin: its sprites built again when their look has changed.

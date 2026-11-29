@@ -5,6 +5,12 @@ releases them: the release workflow titles that section with the version, sets i
 
 ## Unreleased
 
+- **Less work every frame for each other player** (#38). Each other player's character re-did all of its setup every
+  frame - taking itself out of the turn order (a walk through every unit there), its cell, its fixed values, its
+  resistances, its light - a few milliseconds per player, all session. That's now done twice a second, and its cell
+  only when it moves. Hosting with nobody else in, your own state isn't read every frame either. (The slowdown that
+  built up the longer you played, in single player too, was in StoneForge: fixed in StoneForge 0.9.17.)
+
 - **Fixed: the caravan's chickens, horses and dummies could vanish, and the coop stop laying** (#75). A player who
   had only followed the host into the camp sent the camp back as their game saved it - without the units the host's
   game runs - and the host took it. They now send the host's camp back instead.
