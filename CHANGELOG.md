@@ -3,6 +3,17 @@
 Changes go under **## Unreleased** as they're made. Pushing a version tag (`git tag v0.2.0`, `git push origin v0.2.0`)
 releases them: the release workflow titles that section with the version, sets it in mod.json and publishes the zip.
 
+## Unreleased
+
+- **Players can fight each other: friendly fire and teammate targeting are back** (#79). A player's stand-in is now a
+  target the game's click-to-attack picks up (its `is_player_enemy` is set), and what another player does to it - a
+  weapon's swing, a shot and its area, a spell, a skill, a summon's hit, a throw - hurts that player. The stand-in carries
+  the player's real defensive stats (their dodge, protection, block, crit avoidance, added to the profile sent between
+  games), so an attack on it resolves in the attacker's game with the target's real armour, dodge and block counted; the
+  damage it did - already after all of that - goes to the target's game (a new packet), which takes it off their real
+  character. Left with none, the game's death runs for them as any death does. Protocol 49, so every player needs this
+  version.
+
 ## 0.6.1
 
 - **Fixed: places another player found stayed a "special location" on your map** (#62), with that as their name

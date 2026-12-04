@@ -9,7 +9,7 @@ namespace StoneshardMP.Features.Players;
 // scr_mp_send_look.)
 internal static class OurPlayer
 {
-    private static readonly string[] Resistances = PlayerProfile.ResistanceNames;
+    private static readonly string[] Stats = PlayerProfile.AllNames;
     // (Many features ask where we are each frame: worked out once a frame.)
     private static long _stateFrame = -1;
     private static PlayerState? _state;
@@ -99,14 +99,15 @@ internal static class OurPlayer
         catch (GameCallException) { }
     }
 
-    /// <summary>The values the game's enemy-style inspection card reads from a unit's resistances, "|" between (""
-    /// with no player): sent apart from the state - equipment and buffs change them, rarely.</summary>
+    /// <summary>The values the game's enemy-style inspection card reads from a unit's resistances, and the defensive
+    /// stats a real attack on us resolves against (dodge, protection, block), "|" between ("" with no player): sent apart
+    /// from the state - equipment and buffs change them, rarely.</summary>
     public static string Profile()
     {
         Instance player = Instance;
         if (player.IsNone)
             return "";
-        return string.Join("|", Resistances.Select(name => player.Get(name) is { IsUndefined: false } value ? value.AsString : "0"));
+        return string.Join("|", Stats.Select(name => player.Get(name) is { IsUndefined: false } value ? value.AsString : "0"));
     }
 
     /// <summary>Our player's look as JSON ("" before the game has one): the layers o_player composites its sprite from,

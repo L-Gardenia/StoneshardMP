@@ -129,6 +129,7 @@ public static class PacketCodec
             LuteNotePacket.PacketId => LuteNotePacket.Read(ref reader),
             MapFogPacket.PacketId => MapFogPacket.Read(ref reader),
             StuckArrowPacket.PacketId => StuckArrowPacket.Read(ref reader),
+            PlayerHitPacket.PacketId => PlayerHitPacket.Read(ref reader),
             _ => throw new InvalidDataException("Unknown packet ID")
         };
         if (reader.Position != reader.Length) throw new InvalidDataException("Trailing packet data");

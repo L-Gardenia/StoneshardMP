@@ -18,6 +18,7 @@ public sealed class CombatFeature
     private readonly MarkStrikes _markStrikes;
     private readonly EnemyTargeting _targeting;
     private readonly StuckArrows _stuckArrows;
+    private readonly FriendlyFire _friendlyFire;
 
     public CombatFeature(ModContext context, Session session, AreaUnits areaUnits, AreaOwnership ownership, PlayerManager players,
         Func<bool> inSharedWorld)
@@ -27,6 +28,7 @@ public sealed class CombatFeature
         _markStrikes = new MarkStrikes(context);
         _targeting = new EnemyTargeting(context, ownership, players, inSharedWorld);
         _stuckArrows = new StuckArrows(context, session, areaUnits, ownership, inSharedWorld);
+        _friendlyFire = new FriendlyFire(context, session, players, inSharedWorld);
     }
 
     /// <summary>What's kept about fights under way, forgotten (a session's end).</summary>

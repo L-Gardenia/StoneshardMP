@@ -1,10 +1,12 @@
 using System;
 using System.Globalization;
+using System.Linq;
 
 namespace StoneshardMP.Net;
 
-// The resistance values the game's enemy inspection card reads. They change far less often than movement/vitals,
-// so PlayerManager sends this profile only when it changes (and to a newcomer).
+// The resistance values the game's enemy inspection card reads, and the defensive stats a real attack on the player
+// resolves against (their dodge, protection, block - friendly fire, #79). They change far less often than movement or
+// vitals, so PlayerManager sends this profile only when it changes (and to a newcomer).
 public sealed record PlayerProfile(float[] Values)
 {
     public static readonly string[] ResistanceNames =
@@ -16,10 +18,17 @@ public sealed record PlayerProfile(float[] Values)
         "Pain_Resistance",
     };
 
+    // The defensive stats scr_attack reads from a target to resolve an attack against it (friendly fire): their dodge
+    // (EVS), protection (PRR), block power and crit avoidance. Synced so a player's stand-in is hit as the player would be.
+    public static readonly string[] CombatStatNames = { "EVS", "PRR", "Block_Power", "Block_PowerMax", "Crit_Avoid" };
+
+    /// <summary>Every value in the profile, in the order they're sent: the resistances, then the combat stats.</summary>
+    public static readonly string[] AllNames = ResistanceNames.Concat(CombatStatNames).ToArray();
+
     public static PlayerProfile? Parse(string text)
     {
         string[] fields = text.Split('|');
-        if (fields.Length != ResistanceNames.Length)
+        if (fields.Length != AllNames.Length)
             return null;
         var values = new float[fields.Length];
         for (int i = 0; i < values.Length; i++)

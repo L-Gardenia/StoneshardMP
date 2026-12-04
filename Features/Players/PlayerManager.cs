@@ -285,6 +285,9 @@ public sealed class PlayerManager
         self["desc"] = "Another player.";
         self["ai_is_on"] = false;
         self["is_neutral"] = true;
+        // (Targetable by the player - friendly fire (#79): is_player_enemy is what the game goes by to attack a unit on a
+        // click. The stand-in stays neutral and passive otherwise.)
+        self["is_player_enemy"] = true;
         // (Enemies go for it as for the player - CombatSync: what they do to it goes to its player's game.)
         self["is_ignored_by_enemies"] = false;
         self["roomEntityIsSavable"] = false;
@@ -454,7 +457,7 @@ public sealed class PlayerManager
 
     private static void ApplyProfile(Instance unit, PlayerProfile? profile)
     {
-        for (int i = 0; i < PlayerProfile.ResistanceNames.Length; i++)
-            unit[PlayerProfile.ResistanceNames[i]] = profile?.Values[i] ?? 0;
+        for (int i = 0; i < PlayerProfile.AllNames.Length; i++)
+            unit[PlayerProfile.AllNames[i]] = profile?.Values[i] ?? 0;
     }
 }

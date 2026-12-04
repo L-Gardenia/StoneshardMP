@@ -29,6 +29,10 @@ public sealed class Player : GameObject
         // what's done to them (CombatSync).
         self["ai_is_on"] = false;
         self["is_neutral"] = true;
+        // (Targetable by the player - friendly fire (#79): the game goes by is_player_enemy to attack a unit on a click
+        // rather than talk to it. The stand-in stays neutral and passive - no AI, no turns - it's only the attack cursor
+        // and the game's own attack resolution that pick it up.)
+        self["is_player_enemy"] = true;
         // Enemies hostile to the player go for it as they would the player: it's in the game's "Player" faction list
         // (the AI table's Player column), out of the dummy record's. An attack on it goes to its player's game.
         Factions.Leave(self);

@@ -363,6 +363,10 @@ public sealed class CombatSync
     {
         if (!Owning || call.Args.Length < 1)
             return false;
+        // (Our own player's - or our summon's - attack on a stand-in isn't an enemy's to send to their game: it resolves
+        // here, as friendly fire - FriendlyFire's Combat.OnAttack sends its damage to the stand-in's player.)
+        if (IsOursDeep(call.Self))
+            return false;
         Instance target = Instance.Of(call.Args[0]);
         if (target.IsNone || !target.Exists || target.Get("object_index").AsInt != _players.ObjectIndex)
             return false;
