@@ -100,14 +100,30 @@ internal static class OurPlayer
     }
 
     /// <summary>The values the game's enemy-style inspection card reads from a unit's resistances, and the defensive
-    /// stats a real attack on us resolves against (dodge, protection, block), "|" between ("" with no player): sent apart
-    /// from the state - equipment and buffs change them, rarely.</summary>
+    /// stats a real attack on us resolves against (dodge, protection, block, and whether we can block), "|" between
+    /// ("" with no player): sent apart from the state - equipment and buffs change them, rarely.</summary>
     public static string Profile()
     {
         Instance player = Instance;
         if (player.IsNone)
             return "";
-        return string.Join("|", Stats.Select(name => player.Get(name) is { IsUndefined: false } value ? value.AsString : "0"));
+        var values = new string[Stats.Length];
+        for (int i = 0; i < values.Length; i++)
+        {
+            string name = Stats[i];
+            // (can_block isn't a stored stat: the game decides it from our hands - a shield - so it's read as the game reads it.)
+            values[i] = name == "can_block"
+                ? CanBlock(player) ? "1" : "0"
+                : player.Get(name) is { IsUndefined: false } value ? value.AsString : "0";
+        }
+        return string.Join("|", values);
+    }
+
+    // Whether our player can block: the game's own check for it - a shield (or "all") in either hand.
+    private static bool CanBlock(Instance player)
+    {
+        try { return Game.CallScript("scr_is_weapon_type_any_hand", player, "shield").AsBool; }
+        catch (GameCallException) { return false; }
     }
 
     /// <summary>Our player's look as JSON ("" before the game has one): the layers o_player composites its sprite from,

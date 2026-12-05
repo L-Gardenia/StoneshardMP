@@ -19,8 +19,9 @@ public sealed record PlayerProfile(float[] Values)
     };
 
     // The defensive stats scr_attack reads from a target to resolve an attack against it (friendly fire): their dodge
-    // (EVS), protection (PRR), block power and crit avoidance. Synced so a player's stand-in is hit as the player would be.
-    public static readonly string[] CombatStatNames = { "EVS", "PRR", "Block_Power", "Block_PowerMax", "Crit_Avoid" };
+    // (EVS), protection (PRR), block power and crit avoidance, and whether they can block at all (can_block - whether
+    // they have a shield, the game's own check). Synced so a player's stand-in is hit as the player would be.
+    public static readonly string[] CombatStatNames = { "EVS", "PRR", "Block_Power", "Block_PowerMax", "Crit_Avoid", "can_block" };
 
     /// <summary>Every value in the profile, in the order they're sent: the resistances, then the combat stats.</summary>
     public static readonly string[] AllNames = ResistanceNames.Concat(CombatStatNames).ToArray();
