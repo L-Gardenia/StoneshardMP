@@ -284,9 +284,15 @@ public sealed class PlayerManager
         self["type"] = "Player";
         self["desc"] = "Another player.";
         self["ai_is_on"] = false;
-        self["is_neutral"] = true;
+        // (Not neutral/unbreakable: a swappable, hittable unit, as a player is - friendly fire (#79). It stays passive
+        // through ai_is_on and being out of the turns, and unkillable through its HP and is_full_destroy.)
+        self["is_neutral"] = false;
+        self["Unbreakable"] = false;
+        self["can_broke"] = true;
+        self["isFakeMob"] = false;
+        self["is_dummy_ancestor"] = false;
         // (Targetable by the player - friendly fire (#79): is_player_enemy is what the game goes by to attack a unit on a
-        // click. The stand-in stays neutral and passive otherwise.)
+        // click.)
         self["is_player_enemy"] = true;
         // (Enemies go for it as for the player - CombatSync: what they do to it goes to its player's game.)
         self["is_ignored_by_enemies"] = false;

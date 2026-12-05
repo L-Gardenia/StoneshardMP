@@ -200,6 +200,7 @@ public sealed class DevTools
             lines.Add(new(ids, _hooks.Ownership.Role == AreaRole.Follower && areaUnits.OwnerIdOf(unit) == null ? Warn : Text));
             lines.Add(new($"HP {Value(unit, "HP")}/{Value(unit, "max_hp")}  state {Value(unit, "state")}  AI {Value(unit, "ai_is_on")}  neutral {Value(unit, "is_neutral")}", Text));
             lines.Add(new($"faction {Value(unit, "faction_key")}  target {Describe(Instance.Of(unit.Get("target")))}  last attacker {Describe(Instance.Of(unit.Get("last_attacker")))}", Text));
+            lines.Add(new($"playerEnemy {Value(unit, "is_player_enemy")}  poly {Value(unit, "is_poly_cell")}  unbreakable {Value(unit, "Unbreakable")}  canBroke {Value(unit, "can_broke")}  fakeMob {Value(unit, "isFakeMob")}  dummy {Value(unit, "is_dummy_ancestor")}  subfaction {Value(unit, "subfaction_key")}", Text));
             lines.Add(new($"x {unit.Get("x").AsReal:0} y {unit.Get("y").AsReal:0}  culled {unit.IsCulled}  attack count {Value(unit, "attack_count")}/{Value(unit, "attack_tolerance")}", Dim));
         }
         else

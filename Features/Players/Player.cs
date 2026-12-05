@@ -25,13 +25,15 @@ public sealed class Player : GameObject
         // resistances, icons, mobIndex, etc.) without inheriting the dummy object's context actions.
         Units.SetRecord(self, "Caravan Dummy");
         // o_enemy supplies the normal unit fields, collision and target shape. Keep this proxy passive - no AI, no
-        // saves, no dialogue - and with enough local HP that nothing here can destroy it: its player's own game resolves
-        // what's done to them (CombatSync).
+        // saves, no dialogue, no turns (taken out of the turn list each step) - and with enough local HP that nothing
+        // here can destroy it: its player's own game resolves what's done to them (CombatSync).
         self["ai_is_on"] = false;
-        self["is_neutral"] = true;
+        // (Not the dummy's "neutral/unbreakable" flags: those make the game treat it as an obstacle it won't swap or
+        // damage (scr_can_be_broken, the barrier filter) - #79 wants teammates swappable and hittable. It stays passive
+        // through ai_is_on and being out of the turns, and unkillable through its HP, is_full_destroy and corpse_type.)
+        self["is_neutral"] = false;
         // (Targetable by the player - friendly fire (#79): the game goes by is_player_enemy to attack a unit on a click
-        // rather than talk to it. The stand-in stays neutral and passive - no AI, no turns - it's only the attack cursor
-        // and the game's own attack resolution that pick it up.)
+        // rather than talk to it.)
         self["is_player_enemy"] = true;
         // Enemies hostile to the player go for it as they would the player: it's in the game's "Player" faction list
         // (the AI table's Player column), out of the dummy record's. An attack on it goes to its player's game.
@@ -43,8 +45,11 @@ public sealed class Player : GameObject
         self["roomEntityIsSavable"] = false;
         self["name"] = "Player";
         self["desc"] = "Another player.";
-        self["Unbreakable"] = true;
-        self["can_broke"] = false;
+        // (Not unbreakable: a swappable, hittable unit, as a player is. Its HP and is_full_destroy keep it from dying.)
+        self["Unbreakable"] = false;
+        self["can_broke"] = true;
+        self["isFakeMob"] = false;
+        self["is_dummy_ancestor"] = false;
         self["can_drop_loot"] = false;
         self["is_full_destroy"] = false;
         self["corpse_type"] = -4;

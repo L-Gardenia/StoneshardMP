@@ -59,7 +59,8 @@ public sealed class FriendlyFire
         session.On<PlayerHitPacket>(ReceiveHit);
     }
 
-    // A weapon attack resolved (Combat.OnAttack): ours on another player's stand-in - sent to them.
+    // A weapon attack resolved (Combat.OnAttack): ours on another player's stand-in - sent to them. (Logged even when it
+    // did none, to see an attack reaching the outcome against a stand-in.)
     private void ForwardAttack(Attack attack)
     {
         if (!_inSharedWorld() || !Gm.InGame)
@@ -67,22 +68,29 @@ public sealed class FriendlyFire
         Instance attacker = attack.Attacker.Instance;
         if (!CombatSync.IsOursDeep(attacker))
             return;
-        if (StandInSlot(attack.Target.Instance) is not { } slot || attack.Damage <= 0)
+        int? slot = StandInSlot(attack.Target.Instance);
+        if (slot is { } s)
+            _context.Log($"Friendly fire: our attack on {NameOf(s)} did {attack.Damage} (hit {attack.IsHit})");
+        if (slot is not { } hit || attack.Damage <= 0)
             return;
-        Send(slot, attack.Damage, "a hit");
+        Send(hit, attack.Damage, "a hit");
     }
 
     // A spell's, skill's, summon's or throw's damage starting (scr_simple_damage(target, amount)) to another player's
     // stand-in: its health before, so what it took is the difference once it's done. Ours only (its source our player,
-    // our summon, or anything of theirs).
+    // our summon, or anything of theirs). (Logged when ours on a stand-in, to see the amount and health.)
     private (Instance Target, int Slot, double Health)? DamageStarted(ScriptCall call)
     {
-        if (!_inSharedWorld() || !Gm.InGame || call.Args.Length < 2 || !CombatSync.IsOursDeep(call.Self))
+        if (!_inSharedWorld() || !Gm.InGame || call.Args.Length < 2)
             return null;
-        Instance target = Instance.Of(call.Args[0]);
-        if (StandInSlot(target) is not { } slot)
+        bool ours = CombatSync.IsOursDeep(call.Self);
+        int? slot = StandInSlot(Instance.Of(call.Args[0]));
+        if (ours && slot is { } s)
+            _context.Log($"Friendly fire: our spell on {NameOf(s)} for {call.Args[1]} (HP {Instance.Of(call.Args[0]).Get("HP").AsReal})");
+        if (!ours || slot is not { } hit)
             return null;
-        return (Handles.Kept(target), slot, target.Get("HP").AsReal);
+        Instance target = Handles.Kept(Instance.Of(call.Args[0]));
+        return (target, hit, target.Get("HP").AsReal);
     }
 
     // A player's stand-in (not a summon's): the player object, marked mp_slot and not mp_summon. None otherwise.
