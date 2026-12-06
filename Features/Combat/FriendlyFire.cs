@@ -5,6 +5,10 @@ using StoneForge;
 using StoneshardMP.Features.Players;
 using StoneshardMP.Net;
 
+[assembly: HookScript(nameof(Scripts.scr_player_enemy_target_validate))]
+[assembly: HookScript(nameof(Scripts.scr_isMobAgred))]
+[assembly: HookScript(nameof(Scripts.scr_unit_target_is_ally))]
+
 namespace StoneshardMP.Features.Combat;
 
 // Friendly fire and teammate targeting (#79): a player can aim at another player's stand-in, and what they do to it -
@@ -57,6 +61,84 @@ public sealed class FriendlyFire
             }
         });
         session.On<PlayerHitPacket>(ReceiveHit);
+        // A player's stand-in (or summon) is never "aggroed": scr_isMobAgred says false for it, so the game's
+        // auto-targeting (scr_player_enemy_target_validate's nearest-enemy pick, Distracting Shot) leaves it alone -
+        // without an is_o_NPC_ancestor flag, which makes the damage scripts read NPC fields the stand-in doesn't have
+        // and crash.
+        Scripts.scr_isMobAgred.Before(context, call =>
+        {
+            if (!_inSharedWorld() || call.Args.Length < 1 || call.Args[0].Kind != GmKind.Real)
+                return false;
+            Instance unit = Instance.Of(call.Args[0]);
+            if (unit.Exists && (!unit.Get("mp_slot").IsUndefined || !unit.Get("mp_summon").IsUndefined))
+            {
+                _context.Log($"Friendly fire: agred {Gm.ObjectGetName(unit.Get("object_index").AsInt)} -> false");
+                call.Result = false;
+                return true;
+            }
+            return false;
+        });
+        // The player aiming at a stand-in (or summon) sees it as their ally, so scr_unit_target_is_enemy (its negation)
+        // says false and the game's nearest-enemy auto-targeting leaves it alone - while an enemy's view of it is
+        // untouched (the enemy AI still goes for it).
+        Scripts.scr_unit_target_is_ally.Before(context, call =>
+        {
+            if (!_inSharedWorld() || call.Args.Length < 2 || call.Args[0].Kind != GmKind.Real || call.Args[1].Kind != GmKind.Real)
+                return false;
+            Instance a = Instance.Of(call.Args[0]);
+            Instance b = Instance.Of(call.Args[1]);
+            if (!a.Exists || !b.Exists)
+                return false;
+            bool aPlayer = Handles.IsPlayerObject(a.Get("object_index").AsInt);
+            bool bPlayer = Handles.IsPlayerObject(b.Get("object_index").AsInt);
+            bool aMp = !a.Get("mp_slot").IsUndefined || !a.Get("mp_summon").IsUndefined;
+            bool bMp = !b.Get("mp_slot").IsUndefined || !b.Get("mp_summon").IsUndefined;
+            if ((aPlayer && bMp) || (bPlayer && aMp))
+            {
+                _context.Log($"Friendly fire: ally {Gm.ObjectGetName(a.Get("object_index").AsInt)} vs {Gm.ObjectGetName(b.Get("object_index").AsInt)} -> true");
+                call.Result = true;
+                return true;
+            }
+            return false;
+        });
+        // A player's stand-in (or summon) is a "fake body", not a real enemy: skip the game's click-to-attack
+        // validate/retarget (scr_player_enemy_target_validate) for it, so it's attacked directly. The NPC-ish retarget
+        // logic reads fields a stand-in doesn't carry (is_o_NPC_ancestor makes scr_isMobAgred say "not aggroed", and the
+        // retarget then leaves an undefined target) - skipping it keeps scr_attack from reading that undefined value.
+        Scripts.scr_player_enemy_target_validate.Before(context, call =>
+        {
+            if (!_inSharedWorld() || !Gm.InGame || call.Args.Length < 1 || call.Args[0].Kind != GmKind.Real)
+                return false;
+            Instance target = Instance.Of(call.Args[0]);
+            if (target.IsNone || !target.Exists)
+                return false;
+            if (target.Get("mp_slot").IsUndefined && target.Get("mp_summon").IsUndefined)
+                return false;
+            _context.Log($"Friendly fire: blocking target validation for {Gm.ObjectGetName(target.Get("object_index").AsInt)}");
+            call.Result = call.Args[0];
+            return true;
+        });
+        // Distracting Shot's "nearest enemy" pick (o_distracting_shot_Alarm_0) treats any non-Unbreakable, non-NPC unit
+        // as an enemy, so it grabs a teammate's stand-in. Mark stand-ins as NPCs just for that pick, then unmark them -
+        // the damage scripts never read a stand-in's fields here, because the pick skips it.
+        context.OnCode("gml_Object_o_distracting_shot_Alarm_0",
+            before: (_, _) =>
+            {
+                MarkStandInsNpc(true);
+                return false;
+            },
+            after: (_, _) => MarkStandInsNpc(false));
+    }
+
+    // A stand-in marked (or unmarked) as an NPC, just for a skill's nearest-enemy pick.
+    private void MarkStandInsNpc(bool on)
+    {
+        foreach (var player in _session.Players)
+        {
+            Instance unit = _players.UnitOf(player.Slot);
+            if (!unit.IsNone && unit.Exists && unit.Get("object_index").AsInt == _players.ObjectIndex)
+                unit["is_o_NPC_ancestor"] = on;
+        }
     }
 
     // A weapon attack resolved (Combat.OnAttack): ours on another player's stand-in - sent to them. (Logged even when it

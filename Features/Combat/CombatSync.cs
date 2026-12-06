@@ -205,6 +205,7 @@ public sealed class CombatSync
             EffectRefreshed(call);
         });
         session.On<UnitMovedPacket>(ReceiveMove);
+        session.On<PlayerMovedPacket>(ReceivePlayerMove);
         session.On<UnitEffectPacket>(ReceiveEffect);
         session.On<UnitHitPacket>(ReceiveHit);
         session.On<EnemyAttackPacket>(ReceiveAttack);
@@ -470,6 +471,16 @@ public sealed class CombatSync
         }
         if (Ours(unit) is not var (copy, hostId))
         {
+            // A movement spell swapped a player's stand-in (not one of the owner's): tell that player to move their real
+            // character to the cell their stand-in went to.
+            GmValue slot = unit.Get("mp_slot");
+            if (_tracing > 0 && !slot.IsUndefined && unit.Get("mp_summon").IsUndefined)
+            {
+                Cell swapped = Units.CellOf(unit);
+                _session.Send(new PlayerMovedPacket((short)swapped.X, (short)swapped.Y), slot.AsInt);
+                _context.Log($"Told player {slot.AsInt} their character was moved to {swapped}");
+                return;
+            }
             if (_tracing > 0 && !OurPlayer.Instance.Equals(Handles.Kept(unit).Persist()))
                 _context.Log("  a move not sent: " + NotOursWhy(unit));
             return;
@@ -544,6 +555,20 @@ public sealed class CombatSync
         unit["is_moving"] = true;
         Game.CallScript("scr_enemy_stop_animation", unit);
         _context.Log($"{from.Name} moved unit {move.UnitId} to {move.Cell}");
+    }
+
+    // Player: a movement spell swapped our stand-in in another player's game - our real character is moved to the cell our
+    // stand-in went to (a teleport, as the swap is).
+    private void ReceivePlayerMove(RemotePlayer from, PlayerMovedPacket move)
+    {
+        if (!_inSharedWorld() || !Gm.InGame)
+            return;
+        Instance player = OurPlayer.Instance;
+        if (player.IsNone || !player.Exists)
+            return;
+        Cell cell = move.Cell;
+        Game.CallScript("scr_invisible_teleport", player, cell.Center.X, cell.Center.Y);
+        _context.Log($"{from.Name} swapped us to {cell}");
     }
 
     // Owner: a follower's swap (Planar Exchange) put one of our units on a cell someone's on here - the other one it traded
