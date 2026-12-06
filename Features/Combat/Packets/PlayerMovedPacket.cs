@@ -8,7 +8,7 @@ namespace StoneshardMP.Features.Combat;
 /// player's real character is moved to the cell their stand-in went to.</summary>
 public readonly record struct PlayerMovedPacket(short CellX, short CellY) : IPacket
 {
-    public const byte PacketId = 76;
+    public const byte PacketId = 78;
 
     public byte Id => PacketId;
 

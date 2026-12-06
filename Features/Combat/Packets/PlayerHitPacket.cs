@@ -8,7 +8,7 @@ namespace StoneshardMP.Features.Combat;
 /// resistances - goes to their game (FriendlyFire), where it comes off their real character.</summary>
 public readonly record struct PlayerHitPacket(float Damage) : IPacket
 {
-    public const byte PacketId = 75;
+    public const byte PacketId = 77;
 
     public byte Id => PacketId;
 
