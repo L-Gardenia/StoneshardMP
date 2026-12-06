@@ -8,6 +8,7 @@ using StoneshardMP.Net;
 [assembly: HookScript(nameof(Scripts.scr_player_enemy_target_validate))]
 [assembly: HookScript(nameof(Scripts.scr_isMobAgred))]
 [assembly: HookScript(nameof(Scripts.scr_unit_target_is_ally))]
+[assembly: HookScript(nameof(Scripts.scr_attack_result_hit))]
 
 namespace StoneshardMP.Features.Combat;
 
@@ -36,6 +37,10 @@ public sealed class FriendlyFire
     // (A spell's, skill's, summon's or throw's damage being dealt to a stand-in: its health before, so the damage is the
     // difference after.)
     private readonly Stack<(Instance Target, int Slot, double Health)?> _damages = new();
+    // (A weapon attack's hit (scr_attack_result_hit) applies its damage through scr_simple_damage too; while one is
+    // running, scr_simple_damage's forwarding is skipped - Combat.OnAttack sends that hit. Spells, which don't run an
+    // attack hit, still forward here.)
+    private int _attacking;
 
     public FriendlyFire(ModContext context, Session session, PlayerManager players, Func<bool> inSharedWorld)
     {
@@ -60,6 +65,15 @@ public sealed class FriendlyFire
                     Send(damage.Slot, dealt, "a spell");
             }
         });
+        // A weapon attack's hit (melee, a shot, a throw) runs scr_attack_result_hit, which applies its damage through
+        // scr_simple_damage; while it runs, skip that forwarding - Combat.OnAttack sends the hit. Spells don't run an
+        // attack hit, so they still forward above.
+        Scripts.scr_attack_result_hit.Before(context, _ =>
+        {
+            _attacking++;
+            return false;
+        });
+        Scripts.scr_attack_result_hit.After(context, _ => _attacking--);
         session.On<PlayerHitPacket>(ReceiveHit);
         // A player's stand-in (or summon) is never "aggroed": scr_isMobAgred says false for it, so the game's
         // auto-targeting (scr_player_enemy_target_validate's nearest-enemy pick, Distracting Shot) leaves it alone -
@@ -163,7 +177,7 @@ public sealed class FriendlyFire
     // our summon, or anything of theirs). (Logged when ours on a stand-in, to see the amount and health.)
     private (Instance Target, int Slot, double Health)? DamageStarted(ScriptCall call)
     {
-        if (!_inSharedWorld() || !Gm.InGame || call.Args.Length < 2)
+        if (!_inSharedWorld() || !Gm.InGame || call.Args.Length < 2 || _attacking > 0)
             return null;
         bool ours = CombatSync.IsOursDeep(call.Self);
         int? slot = StandInSlot(Instance.Of(call.Args[0]));
