@@ -463,6 +463,19 @@ public sealed class CombatSync
     private void CoordinatesChanged(ScriptCall call)
     {
         Instance unit = call.Args.Length > 2 && !call.Args[2].IsUndefined ? Instance.Of(call.Args[2]) : call.Self;
+        // A movement spell (Planar Exchange, a Wormhole's teleport) moved a player's stand-in: tell that player to move
+        // their real character - wherever the spell ran (the owner's mark ticks on their machine, not the follower's).
+        if (_tracing > 0)
+        {
+            GmValue slot = unit.Get("mp_slot");
+            if (!slot.IsUndefined && unit.Get("mp_summon").IsUndefined)
+            {
+                Cell moved = Units.CellOf(unit);
+                _session.Send(new PlayerMovedPacket((short)moved.X, (short)moved.Y), slot.AsInt);
+                _context.Log($"Told player {slot.AsInt} their character was moved to {moved}");
+                return;
+            }
+        }
         if (_ourActions == 0)
         {
             if (_tracing > 0 && !OurPlayer.Instance.Equals(Handles.Kept(unit).Persist()))
@@ -471,16 +484,6 @@ public sealed class CombatSync
         }
         if (Ours(unit) is not var (copy, hostId))
         {
-            // A movement spell swapped a player's stand-in (not one of the owner's): tell that player to move their real
-            // character to the cell their stand-in went to.
-            GmValue slot = unit.Get("mp_slot");
-            if (_tracing > 0 && !slot.IsUndefined && unit.Get("mp_summon").IsUndefined)
-            {
-                Cell swapped = Units.CellOf(unit);
-                _session.Send(new PlayerMovedPacket((short)swapped.X, (short)swapped.Y), slot.AsInt);
-                _context.Log($"Told player {slot.AsInt} their character was moved to {swapped}");
-                return;
-            }
             if (_tracing > 0 && !OurPlayer.Instance.Equals(Handles.Kept(unit).Persist()))
                 _context.Log("  a move not sent: " + NotOursWhy(unit));
             return;
