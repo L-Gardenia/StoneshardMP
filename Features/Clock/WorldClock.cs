@@ -134,8 +134,7 @@ public sealed class WorldClock
         while (_idleTurns > 0 && GameClock.TickReady())
         {
             _idleTurns--;
-            if (!Following)
-                GameClock.Tick(_context);
+            GameClock.Tick(_context);
             _turns = GameClock.Turns();
         }
     }
@@ -170,7 +169,7 @@ public sealed class WorldClock
         // follows its place's owner (the owner's turn moved its units, and they come from it), or there's a round here
         // (its units move once a round).
         // (And only for a move in our place: one elsewhere is only the clock, below.)
-        if (source != _session.Slot && !Following && !_inRound(source) && Here(source))
+        if (source != _session.Slot && !_inRound(source) && Here(source))
             _idleTurns++;
         ApplyClock(clock);
     }
