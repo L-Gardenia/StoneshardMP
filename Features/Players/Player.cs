@@ -46,14 +46,6 @@ public sealed class Player : GameObject
         self["desc"] = "Another player.";
         self["Unbreakable"] = false;
         self["can_broke"] = true;
-        // (The game's damage scripts read these instance fields on the target - is_player(last_attacker) in
-        // scr_simple_damage, last_skill.object_index in scr_damage_calculation - a stand-in has none set, so they read
-        // as undefined and crash. -4 is noone.)
-        self["last_skill"] = -4;
-        self["last_attacker"] = -4;
-        self["owner"] = -4;
-        self["reflection_attacker"] = -4;
-        self["target"] = -4;
         self["can_drop_loot"] = false;
         self["is_full_destroy"] = false;
         self["corpse_type"] = -4;

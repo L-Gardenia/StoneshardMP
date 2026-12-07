@@ -291,11 +291,6 @@ public sealed class PlayerManager
         self["is_player_enemy"] = false;
         self["Unbreakable"] = false;
         self["can_broke"] = true;
-        self["last_skill"] = -4;
-        self["last_attacker"] = -4;
-        self["owner"] = -4;
-        self["reflection_attacker"] = -4;
-        self["target"] = -4;
         // (Enemies go for it as for the player - CombatSync: what they do to it goes to its player's game.)
         self["is_ignored_by_enemies"] = false;
         self["roomEntityIsSavable"] = false;
