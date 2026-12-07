@@ -9,6 +9,7 @@ using StoneshardMP.Net;
 [assembly: HookScript(nameof(Scripts.scr_isMobAgred))]
 [assembly: HookScript(nameof(Scripts.scr_unit_target_is_ally))]
 [assembly: HookScript(nameof(Scripts.scr_attack_result_hit))]
+[assembly: HookScript(nameof(Scripts.scr_attack_result_block))]
 
 namespace StoneshardMP.Features.Combat;
 
@@ -74,7 +75,21 @@ public sealed class FriendlyFire
             return false;
         });
         Scripts.scr_attack_result_hit.After(context, _ => _attacking--);
+        // A stand-in blocked (scr_attack_result_block runs on the target): its Block_Power was spent here - send the new
+        // value to the player whose character it is, so their block power is spent too.
+        Scripts.scr_attack_result_block.After(context, call =>
+        {
+            if (!_inSharedWorld() || !Gm.InGame)
+                return;
+            int? slot = StandInSlot(call.Self);
+            if (slot is not { } hit)
+                return;
+            float power = (float)call.Self.Get("Block_Power").AsReal;
+            _session.Send(new PlayerBlockPacket(power), hit);
+            _context.Log($"Friendly fire: {NameOf(hit)} blocked, Block_Power {power}");
+        });
         session.On<PlayerHitPacket>(ReceiveHit);
+        session.On<PlayerBlockPacket>(ReceiveBlock);
         // A player's stand-in (or summon) is never "aggroed": scr_isMobAgred says false for it, so the game's
         // auto-targeting (scr_player_enemy_target_validate's nearest-enemy pick, Distracting Shot) leaves it alone -
         // without an is_o_NPC_ancestor flag, which makes the damage scripts read NPC fields the stand-in doesn't have
@@ -219,6 +234,18 @@ public sealed class FriendlyFire
         Instance attacker = _players.UnitOf(from.Slot);
         StoneForge.Combat.Hit(player, hit.Damage, attacker.IsNone ? null : attacker);
         _context.Log($"{from.Name} hit us for {hit.Damage} (friendly fire)");
+    }
+
+    // Another player's attack was blocked by our stand-in (in their game): our real character spent the same Block_Power.
+    private void ReceiveBlock(RemotePlayer from, PlayerBlockPacket block)
+    {
+        if (!_inSharedWorld() || !Gm.InGame)
+            return;
+        Instance player = OurPlayer.Instance;
+        if (player.IsNone || !player.Exists)
+            return;
+        player["Block_Power"] = block.BlockPower;
+        _context.Log($"{from.Name} made us block, Block_Power {block.BlockPower}");
     }
 
     private string NameOf(int slot) => _session.Players.FirstOrDefault(p => p.Slot == slot)?.Name ?? $"player {slot}";

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using StoneForge;
 using StoneshardMP.Features.Areas;
@@ -59,24 +58,15 @@ public sealed class DevTools
 
     public void Tick()
     {
-        if (!(Keyboard.Down(Keyboard.Control) && Keyboard.Down(Keyboard.Shift)))
+        if (!(Keyboard.Down(Keyboard.Control) && Keyboard.Down(Keyboard.Shift) && Keyboard.Pressed('M')))
             return;
-        if (Keyboard.Pressed('M'))
-        {
-            // (Asked again each time while it says no: Steam may not have been ready.)
-            if (_contributor == false)
-                _contributor = null;
-            if (!Contributor)
-                return;
-            _panel.Visible = !_panel.Visible;
-            _panel.Open(_panel.Tab);
-        }
-        else if (Keyboard.Pressed('U') && Contributor)
-        {
-            // (The panel's buttons don't work right now - a hotkey that writes the unit under the mouse's variables
-            // straight to a file, no clipboard.)
-            DumpUnitVars();
-        }
+        // (Asked again each time while it says no: Steam may not have been ready.)
+        if (_contributor == false)
+            _contributor = null;
+        if (!Contributor)
+            return;
+        _panel.Visible = !_panel.Visible;
+        _panel.Open(_panel.Tab);
     }
 
     // ---- tabs ----
@@ -104,7 +94,6 @@ public sealed class DevTools
                 actions.Add(new(_pinned.IsNone ? "Pin" : "Unpin", () => _pinned = _pinned.IsNone ? Mouse.Unit.Persist() : default,
                     "Keep showing the unit under the mouse now"));
                 actions.Add(new("Teleport here", TeleportToMouse, "Move our player to the cell under the mouse (it must be free)"));
-                actions.Add(new("Dump unit vars", DumpUnitVars, "Write every variable of the unit under the mouse to a file, and copy it"));
                 break;
             case NetTab:
                 var session = _hooks.Session;
@@ -211,11 +200,6 @@ public sealed class DevTools
             lines.Add(new(ids, _hooks.Ownership.Role == AreaRole.Follower && areaUnits.OwnerIdOf(unit) == null ? Warn : Text));
             lines.Add(new($"HP {Value(unit, "HP")}/{Value(unit, "max_hp")}  state {Value(unit, "state")}  AI {Value(unit, "ai_is_on")}  neutral {Value(unit, "is_neutral")}", Text));
             lines.Add(new($"faction {Value(unit, "faction_key")}  target {Describe(Instance.Of(unit.Get("target")))}  last attacker {Describe(Instance.Of(unit.Get("last_attacker")))}", Text));
-            lines.Add(new($"playerEnemy {Value(unit, "is_player_enemy")}  poly {Value(unit, "is_poly_cell")}  subfaction {Value(unit, "subfaction_key")}", Text));
-            lines.Add(new($"unbreakable {Value(unit, "Unbreakable")}  canBroke {Value(unit, "can_broke")}  fakeMob {Value(unit, "isFakeMob")}  dummy {Value(unit, "is_dummy_ancestor")}", Text));
-            // (The swap filter - scr_planar_exchange_filter -> scr_barrier_filter -> scr_can_be_broken - also goes by these.)
-            lines.Add(new($"anim {Value(unit, "animation_state")}  sleeping {Value(unit, "is_sleeping")}  execute {Value(unit, "is_execute")}", Text));
-            lines.Add(new($"dmgRcvd {(unit.Get("Damage_Received").IsUndefined ? "undefined" : "set")}", Text));
             lines.Add(new($"x {unit.Get("x").AsReal:0} y {unit.Get("y").AsReal:0}  culled {unit.IsCulled}  attack count {Value(unit, "attack_count")}/{Value(unit, "attack_tolerance")}", Dim));
         }
         else
@@ -248,75 +232,6 @@ public sealed class DevTools
 
     private static string Describe(Instance instance)
         => instance.Exists ? Gm.ObjectGetName(instance.Get("object_index").AsInt) : "none";
-
-    // Every variable on the unit under the mouse (or pinned), name = value, written to
-    // %LOCALAPPDATA%\StoneShard\stoneshardmp-unit-<role>-<pid>.txt and copied to the clipboard: compare a real NPC's
-    // whole set of tags with a player stand-in's, one beside the other.
-    private void DumpUnitVars()
-    {
-        if (!Gm.InGame)
-        {
-            DevLog.Add("Not in the game.");
-            return;
-        }
-        Instance unit = _pinned.Exists ? _pinned : Mouse.Unit;
-        if (unit.IsNone || !unit.Exists)
-        {
-            DevLog.Add("No unit here to dump.");
-            return;
-        }
-        try
-        {
-            string role = _hooks.Session.Mode switch
-            {
-                Session.SessionMode.Host => "host",
-                Session.SessionMode.Client => $"client{_hooks.Session.Slot}",
-                _ => "solo",
-            };
-            var lines = new List<string>
-            {
-                $"{Gm.ObjectGetName(unit.Get("object_index").AsInt)} cell {Cell.At(unit.Get("x").AsReal, unit.Get("y").AsReal)}"
-            };
-            int count = 0;
-            using (GmArray? names = Game.CallBuiltin("variable_instance_get_names", unit).AsArray)
-                for (int i = 0; names != null && i < names.Length; i++)
-                {
-                    string name = names[i].AsString;
-                    if (string.IsNullOrEmpty(name))
-                        continue;
-                    lines.Add($"{name} = {DumpValue(unit.Get(name))}");
-                    count++;
-                }
-            lines.Sort(1, count, StringComparer.Ordinal);
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StoneShard");
-            Directory.CreateDirectory(folder);
-            string file = Path.Combine(folder, $"stoneshardmp-unit-{role}-{Environment.ProcessId}.txt");
-            string text = string.Join("\n", lines) + "\n";
-            File.WriteAllText(file, text);
-            DevLog.Add($"Unit vars ({count}) written: {file}");
-            _context.Log($"Unit vars ({count}) written: {file}");
-        }
-        catch (Exception e)
-        {
-            DevLog.Add("Unit vars dump failed: " + e.Message);
-            _context.Log("Unit vars dump failed: " + e.Message);
-        }
-    }
-
-    private static string DumpValue(GmValue value)
-    {
-        if (value.IsUndefined)
-            return "undefined";
-        return value.Kind switch
-        {
-            GmKind.Real => value.AsReal.ToString("0.####"),
-            GmKind.String => "\"" + value.AsString + "\"",
-            GmKind.Bool => value.AsBool ? "true" : "false",
-            GmKind.Instance => Describe(Instance.Of(value)),
-            GmKind.Array => $"[{value.AsArray?.Length ?? -1} items]",
-            _ => $"{value.Kind} {value}",
-        };
-    }
 
     private List<Line> NetLines()
     {
